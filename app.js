@@ -839,7 +839,7 @@ function vueReglages() {
     <p class="petit" id="diag-stockage">Calcul…</p>
     <h2>Sauvegarde</h2>
     <p class="petit">Tout est stocké dans ce navigateur, photos comprises. Exporte régulièrement.</p>
-    <div class="ligne wrap"><button id="export">Exporter</button><button id="partager">Envoyer vers mon cloud</button><label class="bouton secondaire">Importer<input id="import" type="file" hidden></label></div>`;
+    <div class="ligne wrap"><button id="export">Exporter</button><button id="partager">Envoyer vers mon cloud</button><button id="importer">Importer</button></div>`;
 }
 
 function appliquerTheme() {
@@ -854,6 +854,44 @@ function fichierExport(pourPartage) {
     ? new File([JSON.stringify(etat)], `plantes-sauvegarde-${aujourdhui()}.txt`, { type: "text/plain" })
     : new File([JSON.stringify(etat)], `plantes-${aujourdhui()}.json`, { type: "application/json" });
 }
+
+async function importerFichier(fichier) {
+  if (!fichier) { toast("Aucun fichier reçu du sélecteur"); return; }
+  toast(`Lecture de "${fichier.name}" (${Math.round(fichier.size / 1024)} Ko)…`);
+  let brut = "", data;
+  try {
+    brut = (await fichier.text()).replace(/^\uFEFF/, "").trim();
+    data = JSON.parse(brut.slice(brut.indexOf("{"), brut.lastIndexOf("}") + 1));
+  } catch {
+    toast(`Lecture impossible de "${fichier.name}" (${Math.round(fichier.size / 1024)} Ko, début : ${brut.slice(0, 40) || "vide"})`);
+    return;
+  }
+  // Le paquet peut arriver enveloppé dans un autre objet : on le cherche.
+  const trouver = (o, n = 0) => !o || typeof o !== "object" || n > 3 ? null
+    : o.photos && typeof o.photos === "object" ? o : Object.values(o).map((v) => trouver(v, n + 1)).find(Boolean) || null;
+  if (data.last && data.log) {
+    const avant = etat;
+    etat = Object.assign(etatDefaut(), data);
+    if (!sauver()) { etat = avant; return; }
+    etat.splashVu = true; sauver();
+    rendre(); toast(`Import réussi : ${etat.plantesPerso.length + (etat.departs === "inclus" ? PLANTES.length - etat.masquees.length : 0)} plantes retrouvées 🌿`); return;
+  }
+  const paquet = trouver(data);
+  if (paquet) {
+    Object.assign(etat.photos, paquet.photos);
+    if (!sauver()) return;
+    toast(`${Object.keys(paquet.photos).length} photos ajoutées 🌿`);
+    try { rendre(); } catch {}
+    return;
+  }
+  toast(`Fichier non reconnu : "${fichier.name}", ${Math.round(fichier.size / 1024)} Ko, contenu : ${Object.keys(data).slice(0, 5).join(", ") || "vide"}`);
+}
+
+// Sélecteur de fichiers permanent, hors de la zone redessinée : au retour du sélecteur,
+// l'app peut se redessiner sans perdre le fichier choisi.
+const inputImport = Object.assign(document.createElement("input"), { type: "file", hidden: true, id: "import-fichier" });
+document.body.appendChild(inputImport);
+inputImport.addEventListener("change", () => { const f = inputImport.files[0]; inputImport.value = ""; importerFichier(f); });
 
 // ---------- routeur ----------
 function rendre() {
@@ -973,38 +1011,7 @@ function brancher() {
     try { persist = (await navigator.storage?.persisted?.()) ? "protégé" : "non protégé"; } catch {}
     $("diag-stockage").textContent = `Myplants : ${ko(moi)} Ko · autres apps de gepamal.github.io : ${ko(tailleAutres)} Ko (${autres.length} entrée${autres.length > 1 ? "s" : ""}) · stockage ${persist} par le navigateur.`;
   })();
-  on("import", "onchange", async () => {
-    const fichier = $("import").files[0];
-    if (!fichier) { toast("Aucun fichier reçu du sélecteur"); return; }
-    toast(`Lecture de "${fichier.name}" (${Math.round(fichier.size / 1024)} Ko)…`);
-    let brut = "", data;
-    try {
-      brut = (await fichier.text()).replace(/^\uFEFF/, "").trim();
-      data = JSON.parse(brut.slice(brut.indexOf("{"), brut.lastIndexOf("}") + 1));
-    } catch {
-      toast(`Lecture impossible de "${fichier.name}" (${Math.round(fichier.size / 1024)} Ko, début : ${brut.slice(0, 40) || "vide"})`);
-      return;
-    }
-    // Le paquet peut arriver enveloppé dans un autre objet : on le cherche.
-    const trouver = (o, n = 0) => !o || typeof o !== "object" || n > 3 ? null
-      : o.photos && typeof o.photos === "object" ? o : Object.values(o).map((v) => trouver(v, n + 1)).find(Boolean) || null;
-    if (data.last && data.log) {
-      const avant = etat;
-      etat = Object.assign(etatDefaut(), data);
-      if (!sauver()) { etat = avant; return; }
-      etat.splashVu = true; sauver();
-      rendre(); toast(`Import réussi : ${etat.plantesPerso.length + (etat.departs === "inclus" ? PLANTES.length - etat.masquees.length : 0)} plantes retrouvées 🌿`); return;
-    }
-    const paquet = trouver(data);
-    if (paquet) {
-      Object.assign(etat.photos, paquet.photos);
-      if (!sauver()) return;
-      toast(`${Object.keys(paquet.photos).length} photos ajoutées 🌿`);
-      try { rendre(); } catch {}
-      return;
-    }
-    toast(`Fichier non reconnu : "${fichier.name}", ${Math.round(fichier.size / 1024)} Ko, contenu : ${Object.keys(data).slice(0, 5).join(", ") || "vide"}`);
-  });
+  on("importer", "onclick", () => inputImport.click());
 }
 
 window.addEventListener("hashchange", () => {
