@@ -872,6 +872,8 @@ async function importerFichier(fichier) {
   if (data.last && data.log) {
     const avant = etat;
     etat = Object.assign(etatDefaut(), data);
+    // Sauvegarde antérieure au réglage "plantes de départ" : un historique existe, on les garde.
+    if (!data.departs) etat.departs = Object.keys(etat.last).length || etat.log.length || etat.plantesPerso.length ? "inclus" : "aucun";
     if (!sauver()) { etat = avant; return; }
     etat.splashVu = true; sauver();
     rendre(); toast(`Import réussi : ${etat.plantesPerso.length + (etat.departs === "inclus" ? PLANTES.length - etat.masquees.length : 0)} plantes retrouvées 🌿`); return;
