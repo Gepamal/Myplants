@@ -25,11 +25,19 @@ function sauver() {
   try {
     localStorage.setItem(CLE, JSON.stringify(etat));
     return true;
-  } catch {
-    toast("Stockage plein : supprime des photos ou exporte tes données");
+  } catch (e) {
+    const autres = Object.keys(localStorage).filter((k) => k !== CLE).reduce((n, k) => n + (localStorage.getItem(k) || "").length, 0);
+    toast(`Impossible d'enregistrer (${e.name}). Espace occupé par d'autres apps du même site : ${Math.round(autres / 1024)} Ko.`);
     return false;
   }
 }
+
+// Demande au navigateur de ne pas vider ce stockage de lui-même.
+try { navigator.storage?.persist?.(); } catch {}
+
+// Toute erreur inattendue s'affiche, au lieu d'un écran qui ne réagit plus.
+window.addEventListener("error", (e) => { try { toast("Erreur : " + (e.message || e.type)); } catch {} });
+window.addEventListener("unhandledrejection", (e) => { try { toast("Erreur : " + (e.reason?.message || e.reason)); } catch {} });
 
 // ---------- dates (toujours en local, format AAAA-MM-JJ) ----------
 const pad = (n) => String(n).padStart(2, "0");
@@ -827,6 +835,8 @@ function vueReglages() {
     <button id="departs">${etat.departs === "inclus" ? "Ne plus les afficher" : "Les afficher"}</button>
     <h2>À propos</h2>
     <button id="revoir-splash">Revoir la présentation</button>
+    <h2>Stockage</h2>
+    <p class="petit" id="diag-stockage">Calcul…</p>
     <h2>Sauvegarde</h2>
     <p class="petit">Tout est stocké dans ce navigateur, photos comprises. Exporte régulièrement.</p>
     <div class="ligne wrap"><button id="export">Exporter</button><button id="partager">Envoyer vers mon cloud</button><label class="bouton secondaire">Importer<input id="import" type="file" hidden></label></div>`;
@@ -954,9 +964,19 @@ function brancher() {
     a.click();
   });
   on("partager", "onclick", partagerSauvegarde);
+  if ($("diag-stockage")) (async () => {
+    const ko = (n) => Math.round(n / 1024);
+    const moi = (localStorage.getItem(CLE) || "").length;
+    const autres = Object.keys(localStorage).filter((k) => k !== CLE);
+    const tailleAutres = autres.reduce((n, k) => n + (localStorage.getItem(k) || "").length, 0);
+    let persist = "inconnu";
+    try { persist = (await navigator.storage?.persisted?.()) ? "protégé" : "non protégé"; } catch {}
+    $("diag-stockage").textContent = `Myplants : ${ko(moi)} Ko · autres apps de gepamal.github.io : ${ko(tailleAutres)} Ko (${autres.length} entrée${autres.length > 1 ? "s" : ""}) · stockage ${persist} par le navigateur.`;
+  })();
   on("import", "onchange", async () => {
     const fichier = $("import").files[0];
-    if (!fichier) return;
+    if (!fichier) { toast("Aucun fichier reçu du sélecteur"); return; }
+    toast(`Lecture de "${fichier.name}" (${Math.round(fichier.size / 1024)} Ko)…`);
     let brut = "", data;
     try {
       brut = (await fichier.text()).replace(/^\uFEFF/, "").trim();
@@ -969,7 +989,11 @@ function brancher() {
     const trouver = (o, n = 0) => !o || typeof o !== "object" || n > 3 ? null
       : o.photos && typeof o.photos === "object" ? o : Object.values(o).map((v) => trouver(v, n + 1)).find(Boolean) || null;
     if (data.last && data.log) {
-      etat = Object.assign(etatDefaut(), data); sauver(); toast("Import réussi"); rendre(); return;
+      const avant = etat;
+      etat = Object.assign(etatDefaut(), data);
+      if (!sauver()) { etat = avant; return; }
+      etat.splashVu = true; sauver();
+      rendre(); toast(`Import réussi : ${etat.plantesPerso.length + (etat.departs === "inclus" ? PLANTES.length - etat.masquees.length : 0)} plantes retrouvées 🌿`); return;
     }
     const paquet = trouver(data);
     if (paquet) {
