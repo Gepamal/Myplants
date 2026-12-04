@@ -1,7 +1,7 @@
 // Cache de l'app pour un fonctionnement hors ligne.
 // Incrémente VERSION à chaque modification des fichiers pour forcer la mise à jour.
-const VERSION = "plantes-v31";
-const FICHIERS = ["./", "index.html", "style.css?v=30", "premium.css?v=30", "data.js?v=30", "conseils.js?v=30", "app.js?v=30", "premium.js?v=30", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
+const VERSION = "plantes-v32";
+const FICHIERS = ["./", "index.html", "style.css?v=31", "premium.css?v=31", "data.js?v=31", "conseils.js?v=31", "app.js?v=31", "premium.js?v=31", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting()));
